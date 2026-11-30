@@ -1,9 +1,12 @@
 "use client";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { sampleStory } from "@/content/stories/sample";
 import { storyCatalog } from "@/content/stories/catalog";
 import GameMenu from "./game-menu";
 import StoryHall from "./story-hall";
+import { ChoiceFeedback, ReadingChoices, ReadingPassage, StoryReader } from "./story-reading";
+import { StoryChapterIntro, StoryChapterReview, StoryEnding, StoryOpening } from "./story-stages";
 import VortexScene from "./vortex-scene";
 import MySpace from "./my-space";
 import LoginOverlay from "./login-overlay";
@@ -11,12 +14,10 @@ import type { AuthStatus } from "@/lib/auth-contract";
 import type { JourneyRecord } from "@/lib/local-library";
 import { restoreJourney } from "@/lib/local-library";
 import { useJourneyLibrary } from "@/lib/use-journey-library";
-import { DIMENSIONS, DIMENSION_INFO as info } from "@/lib/dimensions";
 import type { Story, StoryOption } from "@/lib/story-schema";
 import {
   chooseEnding,
   earnedFragments,
-  journeyState,
   traverse,
 } from "@/lib/journey";
 import { resolveGameScreen, type GameScreen } from "@/lib/game-navigation";
@@ -24,53 +25,8 @@ import ShareControls from "./share-controls";
 import StorySurvey from "./story-survey";
 
 type View = GameScreen;
-function Radar({ choices, name }: { choices: StoryOption[]; name: string }) {
-  const state = journeyState(choices);
-  const point = (i: number, r: number) =>
-    `${110 + Math.sin((i * Math.PI * 2) / 5) * r},${110 - Math.cos((i * Math.PI * 2) / 5) * r}`;
-  return (
-    <svg
-      viewBox="0 0 220 220"
-      className="radar"
-      role="img"
-      aria-label={name + "的五维处境示意，无数字评分"}
-    >
-      {[35, 60, 85].map((r) => (
-        <polygon
-          key={r}
-          points={DIMENSIONS.map((_, i) => point(i, r)).join(" ")}
-          fill="none"
-          stroke="#ddd8df"
-        />
-      ))}
-      <polygon
-        points={DIMENSIONS.map((d, i) =>
-          point(i, 35 + Math.min(50, state[d] * 5)),
-        ).join(" ")}
-        fill="#9d8eb642"
-        stroke="#88749f"
-        strokeWidth="2"
-      />
-      {DIMENSIONS.map((d, i) => {
-        const [x, y] = point(i, 100).split(",");
-        return (
-          <text
-            key={d}
-            x={x}
-            y={y}
-            textAnchor="middle"
-            dominantBaseline="middle"
-            fill={info[d].color}
-            fontSize="12"
-          >
-            {info[d].label}
-          </text>
-        );
-      })}
-    </svg>
-  );
-}
-export default function Experience() {
+export default function Experience({ demo = false }: { demo?: boolean }) {
+  const router = useRouter();
   const [view, setView] = useState<View>("home");
   const [choices, setChoices] = useState<StoryOption[]>([]);
   const [feedback, setFeedback] = useState<StoryOption | null>(null);
@@ -88,9 +44,6 @@ export default function Experience() {
   } = useJourneyLibrary(auth.userId);
   const [login, setLogin] = useState<"draw" | "account" | null>(null);
   const [motionPaused, setMotionPaused] = useState(false);
-  // 进入新章时弹一次章节标题卡，强化"翻章"的感觉。
-  const [chapterIntro, setChapterIntro] = useState<{ index: number; title: string } | null>(null);
-  const lastChapterRef = useRef<number | null>(null);
   const pendingDraw = useRef<(() => void) | null>(null);
   const guestDrawAllowed = useRef(false);
   const runId = useRef<string | null>(null);
@@ -147,34 +100,10 @@ export default function Experience() {
   const chapter = path.chapterJustCompleted
     ? story.chapters[path.completedChapterIndex ?? 0]
     : readerChapter;
-  // 进章末：把碎片区滚进视口，动画才会被看到（否则在屏幕外播完）。
-  useEffect(() => {
-    if (view !== "chapter") return;
-    const t = setTimeout(() => {
-      // 直接滚到碎片卡，保证它"首次露出"时动画才开始播。
-      const target =
-        document.querySelector(".chapter-recap .fragment-pop") ??
-        document.querySelector(".chapter-recap .radar");
-      target?.scrollIntoView({ block: "center", behavior: "smooth" });
-    }, 120);
-    return () => clearTimeout(t);
-  }, [view, path.chapterJustCompleted]);
-  // 章节切换时弹标题卡（阅读页生效）：让"翻到下一章"有明确的视觉断点。
-  useEffect(() => {
-    if (view !== "read") return;
-    if (lastChapterRef.current === readerChapterIndex) return;
-    lastChapterRef.current = readerChapterIndex;
-    setChapterIntro({ index: readerChapterIndex, title: readerChapter.title });
-    const timer = setTimeout(() => setChapterIntro(null), 1800);
-    return () => clearTimeout(timer);
-  }, [view, readerChapterIndex, readerChapter.title]);
   const fragments = earnedFragments(story, choices);
+  const lastFragment = fragments.at(-1);
+  const recapIndex = path.completedChapterIndex ?? readerChapterIndex;
   const flags = new Set(choices.flatMap((c) => c.sets));
-  // 章末页显示刚走完那一章的编号与本章碎片维度。
-  const recapIndex = path.chapterJustCompleted
-    ? (path.completedChapterIndex ?? 0)
-    : readerChapterIndex;
-  const lastFragment = fragments[fragments.length - 1];
   const choiceCount = useRef(choices.length);
   choiceCount.current = choices.length;
   const totalCount = useRef(totalChoices);
@@ -184,6 +113,10 @@ export default function Experience() {
   useEffect(() => {
     const syncScreen = () => {
       const screen = window.location.hash.slice(1);
+      if (screen === "personal") {
+        router.replace("/personal-life");
+        return;
+      }
       setView(
         resolveGameScreen(
           screen,
@@ -201,7 +134,7 @@ export default function Experience() {
       window.removeEventListener("popstate", syncScreen);
       window.removeEventListener("hashchange", syncScreen);
     };
-  }, []);
+  }, [router]);
   const go = (v: View) => {
     if (window.location.hash !== "#" + v)
       window.history.pushState(null, "", "#" + v);
@@ -324,7 +257,6 @@ export default function Experience() {
               onClick={() =>
                 go(
                   view === "hall" ||
-                    view === "personal" ||
                     view === "collection"
                     ? "home"
                     : "hall",
@@ -332,7 +264,7 @@ export default function Experience() {
               }
             >
               ←{" "}
-              {view === "hall" || view === "personal" || view === "collection"
+              {view === "hall" || view === "collection"
                 ? "主界面"
                 : "故事馆"}
             </button>
@@ -341,9 +273,7 @@ export default function Experience() {
                 ? "她们的平行人生 / 故事馆"
                 : view === "collection"
                   ? "我的 · 人生收藏"
-                  : view === "personal"
-                    ? "我的平行人生"
-                    : story.card.tagline}
+                  : story.card.tagline}
             </span>
           </>
         )}
@@ -373,7 +303,7 @@ export default function Experience() {
       {view === "home" && (
         <GameMenu
           onEnter={() => go("hall")}
-          onPersonal={() => go("personal")}
+          onPersonal={() => router.push("/personal-life")}
           share={<ShareControls />}
           onContinue={
             choices.length
@@ -394,247 +324,50 @@ export default function Experience() {
       {view === "hall" && (
         <StoryHall onStart={start} onRequestDraw={requestDraw} share={<ShareControls />} />
       )}
-      {view === "situation" && (
-        <section className="reader">
-          <p className="eyebrow">BEFORE THE STORY BEGINS</p>
-          <h1>先认识一下，{story.card.name}。</h1>
-          <p className="notice">
-            {story.status === "placeholder"
-              ? "原创虚构开发样篇 · AI 辅助起草 · 尚未内容审校"
-              : story.inspiredBy
-                ? "灵感来自 " +
-                  story.inspiredBy.person +
-                  " · " +
-                  story.inspiredBy.note
-                : "原创虚构人物"}
-            {story.aiAssisted && story.status !== "placeholder"
-              ? " · AI 辅助创作"
-              : ""}
-          </p>
-          <p className="prose">{story.situation.who}</p>
-          <h3>她想要什么</h3>
-          <p className="prose">{story.situation.wants}</p>
-          <div className="situation-grid">
-            <div>
-              <h3>手里的资源</h3>
-              {story.situation.resources.map((s) => (
-                <p key={s}>＋ {s}</p>
-              ))}
-            </div>
-            <div>
-              <h3>现实的限制</h3>
-              {story.situation.constraints.map((s) => (
-                <p key={s}>· {s}</p>
-              ))}
-            </div>
-          </div>
-          <button className="primary" onClick={() => go("read")}>
-            故事从这里开始 →
-          </button>
-        </section>
-      )}
+      {view === "situation" && <StoryOpening story={story} onStart={() => go("read")} />}
       {view === "read" && (
-        <section className="reader">
-          <div className="reader-meta">
-            <span>
-              第 {readerChapterIndex + 1} 章 / 共 {story.chapters.length} 章 ·
-              岔路 {forkIndex + 1}
-            </span>
-            <div>
-              <button
-                aria-label="减小字号"
-                onClick={() => setFont(Math.max(16, font - 2))}
-              >
-                A−
-              </button>
-              <button
-                aria-label="增大字号"
-                onClick={() => setFont(Math.min(26, font + 2))}
-              >
-                A＋
-              </button>
-            </div>
-          </div>
-          <div className="progress">
-            <i
-              style={{
-                width: `${(path.boundaries.length / story.chapters.length) * 100}%`,
-              }}
-            />
-          </div>
-          <h1>{readerChapter.title}</h1>
-          {fork.echoes
-            .filter((e) => flags.has(e.ifFlag))
-            .map((e) => (
-              <p key={e.ifFlag} className="echo">
-                ↳ {e.text}
-              </p>
-            ))}
-          <div className="prose" style={{ fontSize: font }}>
-            {fork.scenes.map((s) => (
-              <p key={s}>{s}</p>
-            ))}
-          </div>
-          {!feedback ? (
-            <>
-              <p className="choice-prompt">{fork.prompt}</p>
-              <div className="options">
-                {fork.options.map((o, i) => (
-                  <button key={o.id} onClick={() => setFeedback(o)}>
-                    <span>0{i + 1}</span>
-                    <span className="opt-body">
-                      <strong>{o.text}</strong>
-                    </span>
-                    <b>↗</b>
-                  </button>
-                ))}
-              </div>
-              <p className="muted small">每个选择都有获得，也有代价。</p>
-            </>
-          ) : (
-            <div className="coach choice-feedback" aria-live="polite">
-              <p className="eyebrow">
-                选择之后 · {info[feedback.dimension].label}
-                {feedback.direction === "up" ? " ↑" : " ↓"}
-              </p>
-              <h3>{feedback.text}</h3>
-              <div className="delta-chips">
-                {Object.entries(feedback.deltas)
-                  .filter(([, v]) => v)
-                  .map(([d, v]) => (
-                    <span key={d} className={(v ?? 0) > 0 ? "up" : "down"}>
-                      {info[d as keyof typeof info].label}
-                      {(v ?? 0) > 0 ? " +" : " "}
-                      {v}
-                    </span>
-                  ))}
-              </div>
-              <p>{feedback.reason}</p>
-              <div className="feedback-grid">
-                <div>
-                  <small>获得</small>
-                  <p>{feedback.gain ?? "—"}</p>
-                </div>
-                <div>
-                  <small>代价</small>
-                  <p>{feedback.cost}</p>
-                </div>
-                <div>
-                  <small>仍然未知</small>
-                  <p>{feedback.unknown ?? "—"}</p>
-                </div>
-              </div>
-              <button className="primary" onClick={next}>
-                继续这段人生 →
-              </button>
-            </div>
-          )}
-        </section>
+        <StoryReader story={story} chapterIndex={readerChapterIndex} forkIndex={forkIndex}
+          completedChapters={path.boundaries.length} font={font} onFontChange={setFont}>
+          <ReadingPassage fork={fork} flags={flags} font={font} />
+          {feedback ? <ChoiceFeedback option={feedback} onContinue={next} />
+            : <ReadingChoices fork={fork} onChoose={setFeedback} />}
+        </StoryReader>
       )}
       {view === "chapter" && (
-        <section className="reader chapter-recap">
-          <p className="eyebrow">A MOMENT TO LOOK BACK</p>
-          <div className="recap-head">
-            <span className="chapter-number">
-              {String(recapIndex + 1).padStart(2, "0")}
-            </span>
-            <h1>{chapter.title}</h1>
-            <p className="recap-label">章末回望</p>
-          </div>
-          <Radar choices={choices} name={story.card.name} />
-          <p className="muted center small">
-            五维描述{story.card.name}的处境，不是你的分数。
-          </p>
-          <div className="coach">
-            <span>✧ 一点回望</span>
-            <p>
-              {(lastFragment && chapter.coach[lastFragment]) ||
-                chapter.coachDefault}
-            </p>
-          </div>
-          {lastFragment && (
-            <div
-              className="fragment-pop"
-              ref={(el) => {
-                if (!el) return;
-                const io = new IntersectionObserver(
-                  (entries) => {
-                    entries.forEach((entry) => {
-                      if (entry.isIntersecting) {
-                        entry.target.classList.add("is-inview");
-                        io.disconnect();
-                      }
-                    });
-                  },
-                  { threshold: 0.35 },
-                );
-                io.observe(el);
-              }}
-            >
-              <span className="fragment-star" aria-hidden="true">
-                ✦
-              </span>
-              <div>
-                <small>获得一枚碎片</small>
-                <strong>{info[lastFragment].label}</strong>
-              </div>
-            </div>
-          )}
+        <StoryChapterReview chapter={chapter} chapterIndex={recapIndex} name={story.card.name}
+          choices={choices} coach={lastFragment ? chapter.coach[lastFragment] : undefined} fragment={lastFragment} paused={motionPaused}
+          finished={path.finished} onContinue={() => go(path.finished ? "ending" : "read")}>
           <p className="muted small">
             碎片取本章最常出现的维度；各维度次数相同时，以最后一次为准。
           </p>
-          <button
-            className="primary"
-            onClick={() => go(path.finished ? "ending" : "read")}
-          >
-            {path.finished ? "走向结局与回望" : "翻开下一章"} →
-          </button>
-        </section>
+        </StoryChapterReview>
       )}
       {view === "ending" && (
-        <section className="reader">
-          <p className="eyebrow">AN ENDING, AND A BEGINNING</p>
-          <h1>{chooseEnding(story, choices).title}</h1>
-          <p className="prose">{chooseEnding(story, choices).text}</p>
-          <Radar choices={choices} name={story.card.name} />
-          <h3>这一路，你替她做过的选择</h3>
-          <ol className="choice-history">
-            {choices.map((c, i) => (
-              <li key={c.id}>
-                <small>
-                  第 {Math.floor(i / 3) + 1} 章 · {info[c.dimension].label}
-                </small>
-                {c.text}
-              </li>
-            ))}
-          </ol>
-          <div className="coach">
-            <span>✧ 留给自己的问题</span>
-            <p>{story.closingQuestion}</p>
-          </div>
-          {path.finished && runId.current && (
-            <StorySurvey
-              key={story.id + ":" + runId.current}
-              storyId={story.id}
-              storyVersion={story.version}
-              experienceId={runId.current}
-            />
-          )}
-          <ShareControls />
-          <div className="actions">
-            <button className="primary" onClick={() => go("collection")}>
-              看看收集的碎片 →
-            </button>
-            <button className="secondary" onClick={() => start()}>
-              再走一次岔路
-            </button>
-          </div>
-        </section>
+        <StoryEnding story={story} ending={chooseEnding(story, choices)}
+          steps={choices.map((option, index) => ({ option, chapter: Math.floor(index / 3) + 1 }))}
+          beforeActions={
+            <>
+              {path.finished && runId.current && (
+                <StorySurvey
+                  key={story.id + ":" + runId.current}
+                  storyId={story.id}
+                  storyVersion={story.version}
+                  experienceId={runId.current}
+                />
+              )}
+              <ShareControls />
+            </>
+          }>
+          <button className="primary" onClick={() => go("collection")}>看看收集的碎片 →</button>
+          <button className="secondary" onClick={() => start()}>再走一次岔路</button>
+        </StoryEnding>
       )}
       {view === "collection" && (
         <MySpace
           records={library}
           userLabel={auth.userLabel}
+          userId={auth.userId}
+          demo={demo}
           syncStatus={syncStatus}
           onSync={
             auth.userId
@@ -650,31 +383,6 @@ export default function Experience() {
           onResume={resumeRecord}
           onExplore={() => go("hall")}
         />
-      )}
-      {view === "personal" && (
-        <section className="reader">
-          <p className="eyebrow">YOUR PARALLEL LIFE</p>
-          <h1>
-            把现实里的问号，
-            <br />
-            放进另一段人生。
-          </h1>
-          <p className="prose">
-            你的困惑将被改写为虚构角色，经过角色确认后，再走过 3–5 个关键岔路。
-          </p>
-          <div className="coach">
-            <h3>这扇门，还在准备中。</h3>
-            <p>
-              个人故事生成、脱敏处理和账号权益尚未接入，因此这里暂不收集你的现实困惑。
-            </p>
-            <p className="muted">
-              正式版五种碎片各一枚可兑换一次体验；每完成四条故事提供一次保底解锁。开发样篇不发放正式权益。
-            </p>
-          </div>
-          <button className="primary" onClick={() => go("hall")}>
-            去故事馆，体验她的人生 →
-          </button>
-        </section>
       )}
       {view !== "home" && (
         <p className="game-endnote">人物与未来均为虚构 · 不替你选择人生</p>
@@ -694,14 +402,8 @@ export default function Experience() {
         />
       )}
     </main>
-    {chapterIntro && (
-      <div className="chapter-intro" aria-hidden="true">
-        <div className="chapter-intro-inner">
-          <span>CHAPTER {String(chapterIntro.index + 1).padStart(2, "0")}</span>
-          <strong>{chapterIntro.title}</strong>
-        </div>
-      </div>
-    )}
+    <StoryChapterIntro chapterIndex={view === "read" ? readerChapterIndex : undefined}
+      title={readerChapter.title} journeyKey={runId.current ?? story.id} paused={motionPaused} />
     </>
   );
 }
