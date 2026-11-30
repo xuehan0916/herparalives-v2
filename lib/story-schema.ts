@@ -63,6 +63,7 @@ export const endingSchema = z.object({
   requires: z.array(flag).default([]),
   fallback: z.boolean().default(false),
   // 收益 / 损失 / 未解决问题：保证"没有正确组合"。
+  gains: z.array(z.string()).optional(),
   losses: z.array(z.string()).default([]),
   unresolved: z.array(z.string()).default([]),
 });
@@ -135,6 +136,20 @@ export const storySchema = z.object({
       date: z.string().optional(),
     })
     .optional(),
+});
+
+// Private journeys retain signed changes, including in stories already saved.
+const personalOptionSchema = optionSchema.extend({
+  deltas: z.partialRecord(dimension, z.number().int().min(-3).max(3)).default({}),
+});
+const personalForkSchema = forkSchema.extend({
+  options: z.array(personalOptionSchema).min(2).max(4),
+});
+export const personalChapterSchema = chapterSchema.extend({
+  forks: z.array(personalForkSchema).min(1).max(4),
+});
+export const personalStoryContentSchema = storySchema.extend({
+  chapters: z.array(personalChapterSchema).min(3).max(8),
 });
 
 export type Story = z.infer<typeof storySchema>;
