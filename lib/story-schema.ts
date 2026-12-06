@@ -66,6 +66,25 @@ export const endingSchema = z.object({
   gains: z.array(z.string()).optional(),
   losses: z.array(z.string()).default([]),
   unresolved: z.array(z.string()).default([]),
+  // 全程综合分析：这一路她反复在保护什么、反复在放弃什么、最关键的几次转折。
+  analysis: z
+    .object({
+      protected: z.array(z.string()).default([]),
+      givenUp: z.array(z.string()).default([]),
+      turningPoints: z
+        .array(z.object({ choiceId: z.string(), note: z.string() }))
+        .default([]),
+      // Coach 终局镜面：说模式、说矛盾、说没被承认的东西——不说漂亮话。
+      mirror: z
+        .object({
+          pattern: z.string(),
+          tension: z.string(),
+          unspoken: z.string(),
+          question: z.string(),
+        })
+        .optional(),
+    })
+    .optional(),
 });
 
 export const storySchema = z.object({
