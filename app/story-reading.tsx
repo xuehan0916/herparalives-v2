@@ -68,10 +68,11 @@ export function StoryReader({ story, chapterIndex, forkIndex, completedChapters,
   );
 }
 
-export function ChoiceFeedback({ option, onContinue, disabled }: {
+export function ChoiceFeedback({ option, onContinue, disabled, reflection }: {
   option: StoryOption;
   onContinue: () => void;
   disabled?: boolean;
+  reflection?: { text: string; turn: string } | null;
 }) {
   return (
     <div className="coach choice-feedback" aria-live="polite">
@@ -91,6 +92,13 @@ export function ChoiceFeedback({ option, onContinue, disabled }: {
         <div><small>代价</small><p>{option.cost}</p></div>
         <div><small>仍然未知</small><p>{option.unknown ?? "—"}</p></div>
       </div>
+      {reflection && (
+        <div className="reflection-block">
+          <span>✧ 隔一段时间，回头看这几次</span>
+          <p>{reflection.text}</p>
+          <small>{reflection.turn}</small>
+        </div>
+      )}
       <button className="primary" disabled={disabled} onClick={onContinue}>继续这段人生 →</button>
     </div>
   );
