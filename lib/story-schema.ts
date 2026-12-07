@@ -49,7 +49,9 @@ export const forkSchema = z.object({
 export const chapterSchema = z.object({
   id: z.string(),
   title: z.string(),
-  forks: z.array(forkSchema).min(1).max(4),
+  // Imported stories use route/condition variant forks in the same chapter;
+  // the engine walks by option.next, so the array can hold alternate branches.
+  forks: z.array(forkSchema).min(1).max(16),
   // 章末 Coach 两三句话：按本章碎片维度选一条，只引用发生过的事。
   coach: z.partialRecord(dimension, z.string()),
   coachDefault: z.string(),
