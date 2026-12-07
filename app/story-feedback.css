@@ -366,6 +366,17 @@
   }
   .fragment-pop.is-inview::after { display: none; }
 }
+/* ── 选择后的即时剧情：多段正文 ── */
+.choice-outcome {
+  margin: 14px 0 4px;
+}
+.choice-outcome p {
+  margin: 0 0 10px;
+  color: #4a4162;
+  font-size: 13px;
+  line-height: 1.9;
+}
+
 /* ── 累积回望：每两次选择后出现一次 ── */
 .reflection-block {
   margin: 14px 0 18px;

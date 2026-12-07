@@ -19,6 +19,7 @@ import type { Story, StoryOption } from "@/lib/story-schema";
 import {
   chooseEnding,
   earnedFragments,
+  maxPathLength,
   traverse,
 } from "@/lib/journey";
 import { resolveGameScreen, type GameScreen } from "@/lib/game-navigation";
@@ -85,10 +86,7 @@ export default function Experience({ demo = false }: { demo?: boolean }) {
       setView("collection");
     }
   }, [auth.userId]);
-  const totalChoices = story.chapters.reduce(
-    (sum, c) => sum + c.forks.length,
-    0,
-  );
+  const totalChoices = maxPathLength(story);
   // 按故事图逐屏推进：选项可以用 next 跳支线或汇合，不能只看选择次数算位置。
   const path = traverse(story, choices);
   // 阅读页永远显示"当前所在"的章；章末页才显示刚走完的那一章。
@@ -97,6 +95,9 @@ export default function Experience({ demo = false }: { demo?: boolean }) {
   const readerChapter = story.chapters[readerChapterIndex];
   const forkIndex =
     path.current?.forkIndex ?? Math.max(0, readerChapter.forks.length - 1);
+  const visibleForkIndex = path.current
+    ? Math.min(readerChapter.forks.length - 1, path.chapterCounts[readerChapterIndex] ?? 0)
+    : forkIndex;
   const fork = path.current?.fork ?? readerChapter.forks[forkIndex];
   const chapter = path.chapterJustCompleted
     ? story.chapters[path.completedChapterIndex ?? 0]
@@ -343,7 +344,7 @@ export default function Experience({ demo = false }: { demo?: boolean }) {
       )}
       {view === "situation" && <StoryOpening story={story} onStart={() => go("read")} />}
       {view === "read" && (
-        <StoryReader story={story} chapterIndex={readerChapterIndex} forkIndex={forkIndex}
+        <StoryReader story={story} chapterIndex={readerChapterIndex} forkIndex={visibleForkIndex}
           completedChapters={path.boundaries.length} font={font} onFontChange={setFont}>
           <ReadingPassage fork={fork} flags={flags} font={font} />
           {feedback ? <ChoiceFeedback option={feedback} onContinue={next} reflection={reflection} />
