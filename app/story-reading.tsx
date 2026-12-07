@@ -93,7 +93,7 @@ export function ChoiceFeedback({ option, onContinue, disabled, reflection }: {
           </span>)}
       </div>
       <p>{option.reason}</p>
-      {option.outcome && (
+      {option.outcome && option.outcome !== option.reason && (
         <div className="choice-outcome">
           {option.outcome.split(/\n\s*\n/).map((paragraph, index) => <p key={index}>{paragraph}</p>)}
         </div>
